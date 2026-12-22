@@ -1,0 +1,11 @@
+# Environnement Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Éditeur et outils locaux
+.vscode/
+.devkit/
+
+# Données générées par le notebook 01 (recréables à partir de data/raw)
+data/processed/
