@@ -1,0 +1,11 @@
+[theme]
+primaryColor = "#E8873A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FBF7F1"
+textColor = "#24302A"
+font = "sans serif"
+orangeColor = "#D9772B"
+greenColor = "#2E8B57"
+
+[client]
+toolbarMode = "minimal"
