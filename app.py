@@ -184,7 +184,11 @@ with st.sidebar:
                 '<div class="drapeau"></div>', unsafe_allow_html=True)
     st.markdown("#### :material/grass: Prix alimentaires")
     st.caption("Côte d'Ivoire · 2007 – 2026")
-    produit = st.selectbox("Produit", PRODUITS, index=PRODUITS.index("Riz local"))
+    ANGLAIS = {"Riz local": "local rice", "Maïs": "maize", "Igname": "yam", "Manioc": "cassava",
+               "Huile de palme": "palm oil", "Arachide": "groundnut", "Poisson appolo": "appolo fish",
+               "Viande de bœuf": "beef"}
+    produit = st.selectbox("Produit", PRODUITS, index=PRODUITS.index("Riz local"),
+                           format_func=lambda p: f"{p} · {ANGLAIS.get(p, '')}".rstrip(" ·"))
     unite = prix.loc[prix["produit"] == produit, "unite"].iloc[0]
     periode = st.slider("Période", 2007, ANNEE_MAX, (2015, ANNEE_MAX))
     st.divider()
