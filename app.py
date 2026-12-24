@@ -11,6 +11,7 @@ import pydeck as pdk
 import streamlit as st
 
 from src.donnees import charger, serie_nationale
+from src.decor import CSS as CSS_DECOR, fond_anime, illustration_bandeau
 from src.prevision import HORIZON, backtest, prevision_finale, tester_periode
 from src.questions import EXEMPLES, MOIS_NOMS, Assistant, du, le
 
@@ -84,9 +85,13 @@ st.markdown(f"""
               border: 1px solid #EFE6D8; color: {TEXTE}; font-size: .93rem; line-height: 1.6; }}
   .en-bref-titre {{ font-size: .78rem; font-weight: 700; letter-spacing: .7px; text-transform: uppercase;
                     color: {VERT}; margin-bottom: .35rem; }}
+  /* Deux graphiques empilés : Vega ajoute la largeur de l'axe à celle du conteneur, on la retire ici */
+  .st-key-graphique-evolution .vega-embed {{ width: calc(100% - 68px) !important; }}
   .ancien {{ color: {GRIS}; font-size: .8rem; text-transform: uppercase; letter-spacing: .6px; margin: 1.2rem 0 .3rem; }}
 </style>
 """, unsafe_allow_html=True)
+st.markdown("<style>" + CSS_DECOR.format(CREME=CREME) + "</style>", unsafe_allow_html=True)
+st.markdown(fond_anime(), unsafe_allow_html=True)
 
 
 def carte_kpi(titre: str, valeur: str, detail: str = "", accent: str = "") -> str:
@@ -192,8 +197,10 @@ with st.sidebar:
 # ------------------------------------------------------------------
 st.markdown('<div class="drapeau"></div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="bandeau"><div class="grand-titre">Prix alimentaires en <span class="accent">Côte d\'Ivoire</span></div>'
-    "<p>20 ans de prix sur 17 marchés, 8 produits de base, et une prévision pour les 6 prochains mois.</p></div>",
+    '<div class="bandeau"><div class="bandeau-texte"><div class="grand-titre">Prix alimentaires en '
+    '<span class="accent">Côte d\'Ivoire</span></div>'
+    "<p>20 ans de prix sur 17 marchés, 8 produits de base, et une prévision pour les 6 prochains mois.</p></div>"
+    + illustration_bandeau() + "</div>",
     unsafe_allow_html=True,
 )
 
@@ -255,7 +262,8 @@ with onglets[0]:
                                                scale=echelle_y), y2=alt.datum(bas_y)
     ).add_params(zoom).properties(height=70, width="container")
 
-    st.altair_chart(alt.vconcat(principal, apercu, spacing=8), width="stretch")
+    with st.container(key="graphique-evolution"):
+        st.altair_chart(alt.vconcat(principal, apercu, spacing=8), width="stretch")
     st.markdown('<p class="note">Vert : prix moyen national chaque mois · Orange : tendance sur 12 mois. '
                 "Survolez la courbe pour lire les valeurs, et <b>sélectionnez une période dans la petite bande du bas</b> pour zoomer.</p>",
                 unsafe_allow_html=True)
