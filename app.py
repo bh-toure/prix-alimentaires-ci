@@ -1,4 +1,4 @@
-"""Tableau de bord : prix alimentaires en Côte d'Ivoire (2007 – 2026) et prévision 2027.
+"""Tableau de bord : prix alimentaires en Côte d'Ivoire et prévision des 6 mois suivants.
 
 Lancer en local :  streamlit run app.py
 """
@@ -10,10 +10,10 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from src.donnees import charger, serie_nationale
+from src.donnees import VERSION, charger, serie_nationale
 from src.decor import CSS as CSS_DECOR, fond_anime, illustration_bandeau
-from src.prevision import HORIZON, backtest, prevision_finale, tester_periode
-from src.questions import EXEMPLES, MOIS_NOMS, Assistant, du, le
+from src.prevision import HORIZON, NB_TESTS, backtest, prevision_finale, tester_periode
+from src.questions import MOIS_NOMS, Assistant, du, exemples, le
 
 # ------------------------------------------------------------------
 # Configuration et style : couleurs de la Côte d'Ivoire, en version douce
@@ -175,6 +175,18 @@ marches = prix[prix["type_lieu"] == "marché"]
 PRODUITS = sorted(prix["produit"].unique())
 DERNIERE_DATE = serie.index.max()
 ANNEE_MAX = DERNIERE_DATE.year
+ANNEE_MIN = serie.index.min().year
+DEBUT_PREV = DERNIERE_DATE + pd.DateOffset(months=1)
+FIN_PREV = DERNIERE_DATE + pd.DateOffset(months=6)
+
+
+def mois_annee(d) -> str:
+    return f"{MOIS_NOMS[d.month - 1]} {d.year}"
+
+
+PERIODE_PREV = (f"{MOIS_NOMS[DEBUT_PREV.month - 1]} – {mois_annee(FIN_PREV)}" if DEBUT_PREV.year == FIN_PREV.year
+                else f"{mois_annee(DEBUT_PREV)} – {mois_annee(FIN_PREV)}")
+VERSION_TXT = VERSION.strftime("%d/%m/%Y")
 
 # ------------------------------------------------------------------
 # Barre latérale
@@ -183,7 +195,7 @@ with st.sidebar:
     st.markdown('<p class="auteur">Baba Hassan Touré</p><p class="auteur-sous">Data &amp; IA · ESATIC</p>'
                 '<div class="drapeau"></div>', unsafe_allow_html=True)
     st.markdown("#### :material/grass: Prix alimentaires")
-    st.caption("Côte d'Ivoire · 2007 – 2026")
+    st.caption(f"Côte d'Ivoire · {ANNEE_MIN} – {ANNEE_MAX}")
     ANGLAIS = {"Riz local": "local rice", "Maïs": "maize", "Igname": "yam", "Manioc": "cassava",
                "Huile de palme": "palm oil", "Arachide": "groundnut", "Poisson appolo": "appolo fish",
                "Viande de bœuf": "beef"}
@@ -192,7 +204,7 @@ with st.sidebar:
     unite = prix.loc[prix["produit"] == produit, "unite"].iloc[0]
     periode = st.slider("Période", 2007, ANNEE_MAX, (2015, ANNEE_MAX))
     st.divider()
-    st.caption("Source : Banque mondiale, *Real Time Food Prices*, version du 14/12/2026. Les prix sont des "
+    st.caption(f"Source : Banque mondiale, *Real Time Food Prices*, version du {VERSION_TXT}. Les prix sont des "
                f"estimations mensuelles, appuyées sur des relevés faits sur les marchés (environ {PART_RELEVES_TOTAL:.0f} % "
                "des mois). Détails dans l'onglet Méthode.")
 
@@ -388,7 +400,7 @@ with onglets[1]:
     st.markdown('<p class="note">Écrivez en français, ou cliquez sur un exemple. Chaque réponse est calculée à partir '
                 "des données de la Banque mondiale et du modèle de prévision : aucun chiffre n'est inventé.</p>",
                 unsafe_allow_html=True)
-    st.pills("Exemples", EXEMPLES, key="exemple", on_change=choisir_exemple, label_visibility="collapsed")
+    st.pills("Exemples", exemples(DERNIERE_DATE), key="exemple", on_change=choisir_exemple, label_visibility="collapsed")
     saisie = st.chat_input("Par exemple : combien coûte l'igname à Korhogo ?")
     if saisie:
         poser(saisie)
@@ -553,7 +565,8 @@ with onglets[3]:
 with onglets[4]:
     st.subheader("Les prix suivent-ils des saisons ?")
     st.markdown('<p class="note">Chaque mois est comparé à la moyenne des 12 mois qui l\'entourent : '
-                "on retire la tendance de long terme pour ne garder que l'effet qui se répète chaque année (2007 – 2026).</p>",
+                "on retire la tendance de long terme pour ne garder que l'effet qui se répète chaque année "
+                f"({ANNEE_MIN} – {ANNEE_MAX}).</p>",
                 unsafe_allow_html=True)
     long = serie.reset_index().melt(id_vars="date", var_name="produit", value_name="prix").sort_values(["produit", "date"])
     long["tendance"] = long.groupby("produit")["prix"].transform(lambda x: x.rolling(13, center=True).mean())
@@ -609,7 +622,7 @@ with onglets[4]:
 # ------------------------------------------------------------------
 with onglets[5]:
     erreurs, prev = previsions(serie)
-    st.subheader(f"Prévision janvier – juin 2027 : {produit}")
+    st.subheader(f"Prévision {PERIODE_PREV} : {produit}")
     p = prev[prev["produit"] == produit]
     histo = s.loc["2022":].reset_index()
     histo.columns = ["date", "prix"]
@@ -623,7 +636,7 @@ with onglets[5]:
                        alt.Tooltip("type:N", title="Type")])
     zone = alt.Chart(pp).mark_area(color=ORANGE_CLAIR, opacity=.45).encode(x="date:T", y="bas:Q", y2="haut:Q")
     hist = alt.Chart(histo).mark_line(color=VERT, strokeWidth=2.2).encode(
-        x=alt.X("date:T", title=None), y=alt.Y("prix:Q", title=f"FCFA / {unite}", scale=alt.Scale(zero=False)))
+        x=alt.X("date:T", title=None, axis=alt.Axis(format="%m/%Y", tickCount=8)), y=alt.Y("prix:Q", title=f"FCFA / {unite}", scale=alt.Scale(zero=False)))
     futur = alt.Chart(pp).mark_line(color=ORANGE, strokeWidth=3, strokeDash=[6, 3],
                                     point=alt.OverlayMarkDef(color=ORANGE, size=45, filled=True)).encode(x="date:T", y="prevision:Q")
     points = alt.Chart(tout).mark_circle(size=80, stroke="white", strokeWidth=2).encode(
@@ -637,7 +650,7 @@ with onglets[5]:
                    width="stretch")
     with t:
         fin_prev = p["prevision"].iloc[-1]
-        st.markdown(carte_kpi("Prévision juin 2027", fcfa(fin_prev),
+        st.markdown(carte_kpi(f"Prévision {mois_annee(FIN_PREV)}", fcfa(fin_prev),
                               f"{variation_html((fin_prev / actuel - 1) * 100)} par rapport à {DERNIERE_DATE.strftime('%m/%Y')}",
                               "orange"), unsafe_allow_html=True)
         st.write("")
@@ -666,7 +679,9 @@ with onglets[5]:
         tooltip=[alt.Tooltip("methode:N", title="Méthode"), alt.Tooltip("horizon:O", title="Horizon (mois)"),
                  alt.Tooltip("erreur:Q", title="Erreur (%)", format=".1f")]).add_params(survol_m)
     st.altair_chart(courbe.properties(height=280), width="stretch")
-    st.markdown('<p class="note">Test sur le passé : à 19 dates entre fin 2021 et mi-2026, le modèle a prévu les 6 mois suivants '
+    premiere_origine = DERNIERE_DATE - pd.DateOffset(months=6 + 3 * (NB_TESTS - 1))
+    st.markdown(f'<p class="note">Test sur le passé : à {NB_TESTS} dates, tous les 3 mois de '
+                f'{mois_annee(premiere_origine)} à {mois_annee(DERNIERE_DATE - pd.DateOffset(months=6))}, le modèle a prévu les 6 mois suivants '
                 "sans les connaître, puis on a comparé à la réalité. Il ne peut pas anticiper un choc extérieur (sécheresse, crise…).</p>",
                 unsafe_allow_html=True)
 
@@ -758,7 +773,10 @@ with onglets[5]:
                "l'évolution récente du prix, de la saison et de son écart à sa moyenne de l'année. La <b>zone orange</b> "
                "indique où le prix a 80 % de chances de se trouver. Le <b>test sur une période passée</b> permet de vérifier "
                "sa précision vous-même. La méthode naïve (« le prix ne bouge pas ») n'est pas utilisée pour prévoir : c'est "
-               "une référence, que le modèle doit battre pour être utile. Sur 19 périodes testées, il le fait en moyenne.")
+               "une référence, que le modèle doit battre pour être utile. "
+               + (f"Sur {NB_TESTS} périodes testées, il la bat en moyenne." if mape["Modèle Ridge"] < mape["Méthode naïve"]
+                  else f"Sur les {NB_TESTS} dernières périodes testées, il ne la bat pas en moyenne : "
+                       "les prix ont peu bougé, et « rien ne change » était alors difficile à battre."))
 
 
 # ------------------------------------------------------------------
@@ -813,9 +831,9 @@ with onglets[7]:
     st.subheader("Données et méthode")
     a, b = st.columns(2)
     with a:
-        st.markdown("""
+        st.markdown(f"""
 **Les données**
-- Prix mensuels de **8 produits** sur **17 marchés** ivoiriens, de janvier 2007 à décembre 2026.
+- Prix mensuels de **8 produits** sur **17 marchés** ivoiriens, de {mois_annee(serie.index.min())} à {mois_annee(DERNIERE_DATE)}.
 - Les relevés réels ne couvrent qu'environ **1 mois sur 5**. La Banque mondiale complète les trous avec un modèle.
 - Ces estimations reprennent les relevés réels dans **88 % des cas** et écartent les valeurs aberrantes :
   elles sont utilisées pour toutes les analyses.
@@ -826,7 +844,7 @@ with onglets[7]:
 - Évalué par **backtesting** et comparé à une méthode naïve (« le prix ne bouge pas »).
 """)
     with b:
-        st.markdown("""
+        st.markdown(f"""
 **Outils**
 Python · Pandas · scikit-learn · Altair · pydeck · Streamlit
 
@@ -834,7 +852,7 @@ Python · Pandas · scikit-learn · Altair · pydeck · Streamlit
 La question est analysée avec des règles simples (produit, marché, année, mois, type de question), puis la réponse est calculée avec Pandas. Pas d'IA générative : les chiffres viennent toujours des données.
 
 **Source**
-Andrée, B. P. J. (2021). *Monthly food price estimates by product and market* (Version 2026-12-14).
+Andrée, B. P. J. (2021). *Monthly food price estimates by product and market* (Version {VERSION:%Y-%m-%d}).
 CIV_2021_RTFP_v02_M. Washington, DC : World Bank Microdata Library.
 [doi.org/10.48529/2ZH0-JF55](https://doi.org/10.48529/2ZH0-JF55)
 
@@ -863,7 +881,7 @@ CIV_2021_RTFP_v02_M. Washington, DC : World Bank Microdata Library.
                  column_config={"Mois avec un relevé réel (%)": st.column_config.ProgressColumn(
                                     format="%.0f %%", min_value=0, max_value=100),
                                 "Mois estimés (%)": st.column_config.NumberColumn(format="%.0f %%")})
-    st.markdown('<p class="note">Part calculée sur les 17 marchés, de 2007 à 2026. Les relevés réels sont visibles en '
+    st.markdown(f'<p class="note">Part calculée sur les 17 marchés, de {ANNEE_MIN} à {ANNEE_MAX}. Les relevés réels sont visibles en '
                 "points dans l'onglet Marchés.</p>", unsafe_allow_html=True)
 
     st.markdown("#### Aperçu des données nettoyées")
@@ -874,4 +892,4 @@ CIV_2021_RTFP_v02_M. Washington, DC : World Bank Microdata Library.
                                 "prix_estime": st.column_config.NumberColumn("Prix estimé", format="%.0f"),
                                 "prix_observe": st.column_config.NumberColumn("Relevé réel (vide = aucun relevé)", format="%.0f")})
     st.download_button("Télécharger toutes les données nettoyées (CSV)", icon=":material/download:", data=apercu.to_csv(index=False).encode("utf-8"),
-                       file_name="prix_alimentaires_ci_2007_2026.csv", mime="text/csv")
+                       file_name=f"prix_alimentaires_ci_{ANNEE_MIN}_{ANNEE_MAX}.csv", mime="text/csv")

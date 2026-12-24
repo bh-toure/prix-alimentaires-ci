@@ -4,6 +4,7 @@ import pandas as pd
 from sklearn.linear_model import Ridge
 
 HORIZON = 6
+NB_TESTS = 19   # nombre de dates de test, tous les 3 mois, en remontant depuis la dernière possible
 
 
 def _variables(log_prix: pd.DataFrame, t: int, h: int) -> np.ndarray:
@@ -45,9 +46,10 @@ def prevoir(serie: pd.DataFrame, t: int) -> np.ndarray:
 
 
 def backtest(serie: pd.DataFrame) -> pd.DataFrame:
-    """Erreurs (%) du modèle Ridge et de la méthode naïve à 19 dates passées."""
+    """Erreurs (%) du modèle Ridge et de la méthode naïve à NB_TESTS dates passées, tous les 3 mois."""
     lignes = []
-    for date in pd.date_range("2021-12-01", "2026-06-01", freq="3MS"):
+    derniere_origine = serie.index[-1 - HORIZON]          # il faut 6 mois connus après chaque date de test
+    for date in pd.date_range(end=derniere_origine, periods=NB_TESTS, freq="3MS"):
         t = serie.index.get_loc(date)
         reel = serie.iloc[t + 1:t + 1 + HORIZON].values
         methodes = {

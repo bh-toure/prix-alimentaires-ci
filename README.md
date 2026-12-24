@@ -85,6 +85,16 @@ notebooks/         les trois notebooks du projet
 docs/figures/      graphiques utilisés dans ce README
 ```
 
+## Mettre à jour les données
+
+La Banque mondiale publie régulièrement une nouvelle version des données. Pour mettre le tableau de bord à jour :
+
+1. Télécharger les deux fichiers ZIP de la nouvelle version (prix par marché et informations produits) depuis la [World Bank Microdata Library](https://doi.org/10.48529/2ZH0-JF55).
+2. Les déposer dans `data/raw/`, à côté des anciens.
+3. Relancer l'application (ou faire `git push` pour la version en ligne).
+
+L'application prend automatiquement la version la plus récente, réentraîne le modèle et prévoit les 6 mois qui suivent la dernière donnée disponible. Les titres, les dates et le test sur le passé s'adaptent tout seuls.
+
 ## Source des données
 
 Andrée, B. P. J. (2021). *Monthly food price estimates by product and market* (Version 2026-12-14). CIV_2021_RTFP_v02_M. Washington, DC : World Bank Microdata Library. [https://doi.org/10.48529/2ZH0-JF55](https://doi.org/10.48529/2ZH0-JF55)

@@ -1,11 +1,25 @@
 """Chargement et nettoyage des données (même logique que le notebook 01)."""
+import re
 from pathlib import Path
 
 import pandas as pd
 
 RACINE = Path(__file__).resolve().parents[1]
-FICHIER_PRIX = RACINE / "data" / "raw" / "CIV_RTFP_mkt_2007_2026-12-14.zip"
-FICHIER_PRODUITS = RACINE / "data" / "raw" / "CIV_RTP_ticker_info_mkt_2007_2026-12-14.zip"
+DOSSIER_BRUT = RACINE / "data" / "raw"
+
+
+def _plus_recent(motif: str) -> Path:
+    """Le fichier le plus récent de data/raw : la date de version est à la fin du nom, donc l'ordre alphabétique suffit."""
+    fichiers = sorted(DOSSIER_BRUT.glob(motif))
+    if not fichiers:
+        raise FileNotFoundError(f"Aucun fichier {motif} dans {DOSSIER_BRUT}")
+    return fichiers[-1]
+
+
+# Pour mettre à jour les données : déposer la nouvelle version de la Banque mondiale dans data/raw/.
+FICHIER_PRIX = _plus_recent("CIV_RTFP_mkt_*.zip")
+FICHIER_PRODUITS = _plus_recent("CIV_RTP_ticker_info_mkt_*.zip")
+VERSION = pd.Timestamp(re.search(r"(\d{4}-\d{2}-\d{2})", FICHIER_PRIX.name).group(1))
 
 PRODUITS = {
     "rice": "Riz local",

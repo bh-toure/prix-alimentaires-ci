@@ -35,17 +35,20 @@ SYNONYMES_MARCHES = {
     "Odienné": ["odienne"], "Ouangolodougou": ["ouangolodougou", "ouango"], "Soubré": ["soubre"],
 }
 
-EXEMPLES = [
-    "Combien coûte le riz à Bouaké ?",
-    "Quel est le prix du maïs en mars 2025 ?",
-    "Où le manioc est-il le moins cher ?",
-    "Quel mois acheter l'arachide ?",
-    "Combien coûtera l'igname en mars 2027 ?",
-    "Comment a évolué la viande de bœuf depuis 2015 ?",
-    "Quels produits vont augmenter en 2027 ?",
-    "Quel produit a le plus augmenté depuis 2007 ?",
-    "Compare le riz à Korhogo et à Abidjan",
-]
+def exemples(fin: pd.Timestamp) -> list:
+    """Questions d'exemple ; celles sur la prévision visent les mois qui suivent la dernière donnée."""
+    futur = fin + pd.DateOffset(months=3)
+    return [
+        "Combien coûte le riz à Bouaké ?",
+        "Quel est le prix du maïs en mars 2025 ?",
+        "Où le manioc est-il le moins cher ?",
+        "Quel mois acheter l'arachide ?",
+        f"Combien coûtera l'igname en {MOIS_NOMS[futur.month - 1]} {futur.year} ?",
+        "Comment a évolué la viande de bœuf depuis 2015 ?",
+        "Quels produits vont augmenter ?",
+        "Quel produit a le plus augmenté depuis 2007 ?",
+        "Compare le riz à Korhogo et à Abidjan",
+    ]
 
 
 @dataclass
@@ -65,7 +68,7 @@ def normaliser(texte: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", texte).strip()
 
 
-def analyser(question: str) -> dict:
+def analyser(question: str, annee_fin: int) -> dict:
     brut = question.lower()
     texte = normaliser(question)
     mots = texte.split()
@@ -105,7 +108,7 @@ def analyser(question: str) -> dict:
                        "avenir", "prochain", "va augmenter", "vont augmenter", "va baisser", "vont baisser",
                        "va monter", "vont monter", "sera", "seront", "va t", "vont ils", "vont elles", "augmentera",
                        "baissera", "montera", "diminuera", "annee prochaine") or horizon is not None
-                      or any(an > 2026 for an in annees),
+                      or any(an > annee_fin for an in annees),
         "evolution": a("augment", "hausse", "baiss", "evolu", "variation", "change", "depuis", "entre", "monte",
                        "progress", "diminu", "flamb"),
         "comparer": a("compar", "difference", "versus", "vs"),
@@ -165,7 +168,7 @@ class Assistant:
 
     # --- point d'entrée ---------------------------------------------------
     def repondre(self, question: str, produit_defaut: str) -> Reponse:
-        q = analyser(question)
+        q = analyser(question, self.annee_max)
         if not q["texte"]:
             return self.aide()
         if q["aide"] and not q["produits"]:
@@ -454,9 +457,9 @@ class Assistant:
     def aide(self) -> Reponse:
         return Reponse("Je réponds aux questions sur le **prix**, l'**évolution**, les **marchés**, les **saisons** "
                        "et la **prévision** des 8 produits. Quelques exemples :\n\n" +
-                       "\n".join(f"- *{e}*" for e in EXEMPLES))
+                       "\n".join(f"- *{e}*" for e in exemples(self.fin)))
 
     def incompris(self) -> Reponse:
         return Reponse("Je n'ai pas bien compris la question. Essayez de nommer un **produit** (riz, maïs, igname, "
                        "manioc, huile de palme, arachide, poisson, viande de bœuf), et si besoin un **marché** ou une "
-                       "**année**. Par exemple :\n\n" + "\n".join(f"- *{e}*" for e in EXEMPLES[:4]))
+                       "**année**. Par exemple :\n\n" + "\n".join(f"- *{e}*" for e in exemples(self.fin)[:4]))
