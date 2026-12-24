@@ -838,12 +838,20 @@ CIV_2021_RTFP_v02_M. Washington, DC : World Bank Microdata Library.
 """)
     st.markdown("#### D'où viennent les prix affichés ?")
     st.markdown(
-        f"Tous les prix des graphiques, des prévisions et du test sur le passé sont des **estimations mensuelles de la "
-        f"Banque mondiale**. Elles ne sont pas inventées : elles s'appuient sur les **relevés faits sur les marchés**, qui "
-        f"existent pour environ **{PART_RELEVES_TOTAL:.0f} % des mois** (un peu plus d'un mois sur cinq). Pour les autres "
-        "mois, le modèle de la Banque mondiale comble le trou à partir des marchés voisins, des autres produits et des "
-        "mois proches. Quand un relevé existe, l'estimation lui est presque identique (à 0,5 % près) dans **88 % des cas**. "
-        "Le prix « constaté » du test sur le passé est donc lui aussi une estimation, la meilleure disponible.")
+        '<div class="encadre"><b>En une image : la météo.</b> Il n\'y a pas une station météo dans chaque village. '
+        "On mesure la température dans quelques stations, puis on en déduit la température partout ailleurs. "
+        "Ici, c'est pareil : les <b>relevés réels</b> sont les stations (quelqu'un est allé au marché noter le prix), "
+        "et les <b>estimations de la Banque mondiale</b> sont la carte complète, construite à partir de ces relevés.</div>",
+        unsafe_allow_html=True)
+    st.markdown(
+        f"- **Relevés réels :** les prix notés sur place. Ils sont rares : environ **{PART_RELEVES_TOTAL:.0f} % des mois** "
+        "(un peu plus d'un mois sur cinq), selon les marchés et les produits.\n"
+        "- **Estimations :** pour chaque mois et chaque marché, la Banque mondiale calcule un prix à partir des relevés "
+        "disponibles (marchés voisins, autres produits, mois proches). Ce sont elles qu'affichent tous les graphiques, "
+        "les prévisions et le « prix constaté » du test sur le passé, car elles ne laissent aucun trou.\n"
+        "- **À quoi servent les relevés réels :** ils ancrent les estimations (quand un relevé existe, l'estimation est à "
+        "0,5 % près dans **88 % des cas**), ils permettent de vérifier que les estimations sont fiables, et ils font "
+        "ressortir les erreurs de saisie, que l'estimation écarte.")
     part = PART_RELEVES.sort_values(ascending=False).reset_index()
     part.columns = ["Produit", "Mois avec un relevé réel (%)"]
     part["Mois estimés (%)"] = 100 - part["Mois avec un relevé réel (%)"]
