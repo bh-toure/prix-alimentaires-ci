@@ -5,13 +5,14 @@ Lancer en local :  streamlit run app.py
 import time
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
 from src.donnees import charger, serie_nationale
-from src.prevision import backtest, prevision_finale
-from src.questions import EXEMPLES, MOIS_NOMS, Assistant, le
+from src.prevision import HORIZON, backtest, prevision_finale, tester_periode
+from src.questions import EXEMPLES, MOIS_NOMS, Assistant, du, le
 
 # ------------------------------------------------------------------
 # Configuration et style : couleurs de la Côte d'Ivoire, en version douce
@@ -79,6 +80,10 @@ st.markdown(f"""
   .encadre {{ background: {CREME}; border-left: 4px solid {ORANGE}; border-radius: 10px; padding: .75rem 1rem;
                color: {TEXTE}; margin: .4rem 0 1rem; animation: apparition .6s ease-out both; }}
   .encadre b {{ color: {TEXTE}; }}
+  .en-bref {{ margin-top: 2.2rem; padding: 1rem 1.2rem; border-radius: 12px; background: {CREME};
+              border: 1px solid #EFE6D8; color: {TEXTE}; font-size: .93rem; line-height: 1.6; }}
+  .en-bref-titre {{ font-size: .78rem; font-weight: 700; letter-spacing: .7px; text-transform: uppercase;
+                    color: {VERT}; margin-bottom: .35rem; }}
   .ancien {{ color: {GRIS}; font-size: .8rem; text-transform: uppercase; letter-spacing: .6px; margin: 1.2rem 0 .3rem; }}
 </style>
 """, unsafe_allow_html=True)
@@ -87,6 +92,12 @@ st.markdown(f"""
 def carte_kpi(titre: str, valeur: str, detail: str = "", accent: str = "") -> str:
     return (f'<div class="carte {accent}"><div class="titre">{titre}</div>'
             f'<div class="valeur">{valeur}</div><div class="detail">{detail}</div></div>')
+
+
+def explication(texte: str):
+    """Petit encadré « En bref » en bas d'un onglet, pour aider à lire la page."""
+    st.markdown(f'<div class="en-bref"><div class="en-bref-titre">Comment lire cette page</div>{texte}</div>',
+                unsafe_allow_html=True)
 
 
 def variation_html(v: float) -> str:
@@ -119,7 +130,7 @@ alt.theme.register("ivoire", enable=True)(theme_graphiques)
 def survol_temporel(donnees: pd.DataFrame, x: str, champs_tooltip: list):
     """Ligne verticale qui suit la souris, avec infobulle au point le plus proche."""
     proche = alt.selection_point(nearest=True, on="pointerover", fields=[x], empty=False)
-    selecteurs = alt.Chart(donnees).mark_point(opacity=0).encode(x=f"{x}:T").add_params(proche)
+    selecteurs = alt.Chart(donnees).mark_point(opacity=0).encode(x=f"{x}:T", tooltip=champs_tooltip).add_params(proche)
     regle = alt.Chart(donnees).mark_rule(color="#C9C3B8", strokeDash=[3, 3]).encode(
         x=f"{x}:T", opacity=alt.condition(proche, alt.value(1), alt.value(0)), tooltip=champs_tooltip
     ).transform_filter(proche)
@@ -140,12 +151,20 @@ def previsions(serie: pd.DataFrame):
     return erreurs, prevision_finale(serie, erreurs)
 
 
+@st.cache_data(show_spinner="Le modèle s'entraîne sur les données d'avant cette date…")
+def test_passe(depart, _erreurs):
+    return tester_periode(serie, depart, _erreurs)
+
+
 @st.cache_resource(show_spinner=False)
 def creer_assistant(_prix, _serie, _prev):
     return Assistant(_prix, _serie, _prev)
 
 
 prix, lieux = donnees()
+_m = prix[prix["type_lieu"] == "marché"]
+PART_RELEVES = _m.groupby("produit")["prix_observe"].apply(lambda x: x.notna().mean() * 100)
+PART_RELEVES_TOTAL = _m["prix_observe"].notna().mean() * 100
 serie = serie_nationale(prix)
 marches = prix[prix["type_lieu"] == "marché"]
 PRODUITS = sorted(prix["produit"].unique())
@@ -164,7 +183,9 @@ with st.sidebar:
     unite = prix.loc[prix["produit"] == produit, "unite"].iloc[0]
     periode = st.slider("Période", 2007, ANNEE_MAX, (2015, ANNEE_MAX))
     st.divider()
-    st.caption("Source : Banque mondiale, *Real Time Food Prices*, version du 14/12/2026.")
+    st.caption("Source : Banque mondiale, *Real Time Food Prices*, version du 14/12/2026. Les prix sont des "
+               f"estimations mensuelles, appuyées sur des relevés faits sur les marchés (environ {PART_RELEVES_TOTAL:.0f} % "
+               "des mois). Détails dans l'onglet Méthode.")
 
 # ------------------------------------------------------------------
 # En-tête et indicateurs
@@ -197,7 +218,7 @@ c4.markdown(carte_kpi(f"Écart entre marchés · {ANNEE_MAX}",
 st.write("")
 
 onglets = st.tabs([":material/show_chart: Évolution", ":material/forum: Questions", ":material/storefront: Marchés",
-                   ":material/map: Carte", ":material/calendar_month: Saisons", ":material/trending_up: Prévision 2027",
+                   ":material/map: Carte", ":material/calendar_month: Saisons", ":material/trending_up: Prévision",
                    ":material/bar_chart: Tous les produits", ":material/menu_book: Méthode"])
 
 # ------------------------------------------------------------------
@@ -245,6 +266,13 @@ with onglets[0]:
     a.metric("Plus forte hausse annuelle", f"{var_annuelle.max():+.0f} %", f"en {var_annuelle.idxmax()}", delta_color="off")
     b.metric("Plus forte baisse annuelle", f"{var_annuelle.min():+.0f} %", f"en {var_annuelle.idxmin()}", delta_color="off")
     c.metric("Prix le plus haut", fcfa(s.max()), f"en {s.idxmax().strftime('%m/%Y')}", delta_color="off")
+
+with onglets[0]:
+    explication(f"Cette page montre comment le prix {du(produit)} a évolué. La <b>courbe verte</b> suit le prix moyen "
+               "national de chaque mois ; la <b>courbe orange</b> fait la moyenne des 12 derniers mois pour lisser les "
+               "variations et montrer la direction de fond. Ce n'est pas une prévision. Faites glisser une zone sur le petit "
+               "graphique du bas pour zoomer sur une période. Les cartes du haut résument le prix actuel et ses variations.")
+
 
 # ------------------------------------------------------------------
 # 2. Questions : on écrit une question en français, l'app calcule la réponse
@@ -376,6 +404,13 @@ with onglets[1]:
         st.session_state.echanges = []
         st.rerun()
 
+with onglets[1]:
+    explication("L'assistant repère dans votre question le <b>produit</b>, le <b>marché</b>, l'<b>année</b> ou le "
+               "<b>mois</b>, puis calcule la réponse directement sur les données. Ce n'est pas une intelligence artificielle : "
+               "si une question n'est pas comprise, reformulez-la plus simplement en nommant un produit. S'il manque un "
+               "produit, l'assistant prend celui de la barre latérale.")
+
+
 # ------------------------------------------------------------------
 # 3. Comparer les marchés
 # ------------------------------------------------------------------
@@ -440,6 +475,12 @@ with onglets[2]:
                            file_name=f"prix_{produit.lower().replace(' ', '_')}.csv", mime="text/csv")
 
 
+with onglets[2]:
+    explication("Cette page compare le prix d'un même produit d'un marché à l'autre. Les <b>courbes</b> sont les prix "
+               "mensuels estimés ; les <b>points</b> sont les prix réellement relevés sur place, quand il y en a. Dans les "
+               "barres, un écart de +10 % veut dire que le marché est 10 % plus cher que la moyenne des 17 marchés.")
+
+
 # ------------------------------------------------------------------
 # 4. Carte en 3D
 # ------------------------------------------------------------------
@@ -487,6 +528,12 @@ with onglets[3]:
                 "Prix (F)": st.column_config.NumberColumn(format="%.0f"),
                 "Écart (%)": st.column_config.ProgressColumn(format="%+.1f %%", min_value=-30, max_value=30),
             })
+
+with onglets[3]:
+    explication("Chaque colonne est un marché, placé à son emplacement réel. Plus elle est <b>haute et orange</b>, plus "
+               "le produit y est cher en moyenne sur l'année choisie ; plus elle est <b>basse et verte</b>, moins il est "
+               "cher. La carte fait ressortir les différences entre régions, par exemple un Ouest souvent plus cher que le Nord.")
+
 
 # ------------------------------------------------------------------
 # 5. Saisons
@@ -538,6 +585,12 @@ with onglets[4]:
     st.altair_chart((chaleur + valeurs).properties(height=340), width="stretch")
     st.markdown('<p class="note">Survolez une ligne pour la mettre en avant · Orange : plus cher que la tendance · Vert : moins cher.</p>',
                 unsafe_allow_html=True)
+
+with onglets[4]:
+    explication("Un écart de <b>+5 % en mai</b> veut dire qu'en moyenne, le prix en mai est 5 % au-dessus de sa "
+               "tendance de l'année. Ces écarts reviennent d'une année sur l'autre : ils aident à repérer les mois où "
+               "acheter est le plus avantageux, souvent juste après les récoltes.")
+
 
 # ------------------------------------------------------------------
 # 6. Prévision
@@ -605,6 +658,97 @@ with onglets[5]:
                 "sans les connaître, puis on a comparé à la réalité. Il ne peut pas anticiper un choc extérieur (sécheresse, crise…).</p>",
                 unsafe_allow_html=True)
 
+    # --- Tester le modèle sur une période passée ---------------------------
+    st.markdown("#### Tester le modèle sur une période passée")
+    st.markdown('<p class="note">Choisissez un mois : le modèle est entraîné <b>uniquement avec les données d\'avant</b>, '
+                "prévoit les 6 mois suivants, puis on compare à ce qui s'est réellement passé.</p>", unsafe_allow_html=True)
+    departs = list(serie.loc["2010-01":].index[:-HORIZON])
+    depart = st.select_slider("Date du test (le modèle ne connaît rien après ce mois)", options=departs,
+                              value=pd.Timestamp("2023-12-01"),
+                              format_func=lambda d: f"{MOIS_NOMS[d.month - 1]} {d.year}", key="date_test")
+    test_tous = test_passe(depart, erreurs)
+    test = test_tous[test_tous["produit"] == produit]
+    e_modele, e_naif = test["erreur"].mean(), test["erreur_naif"].mean()
+    dans_marge = int(((test["reel"] >= test["bas"]) & (test["reel"] <= test["haut"])).sum())
+    periode_txt = f"{MOIS_NOMS[test['date'].iloc[0].month - 1]} – {MOIS_NOMS[test['date'].iloc[-1].month - 1]} {test['date'].iloc[-1].year}"
+
+    k1, k2, k3 = st.columns(3)
+    k1.markdown(carte_kpi("Erreur du modèle", f"{e_modele:.1f} %".replace(".", ","), f"en moyenne sur {periode_txt}",
+                          "orange"), unsafe_allow_html=True)
+    k2.markdown(carte_kpi("Erreur de la méthode naïve", f"{e_naif:.1f} %".replace(".", ","),
+                          "« le prix ne bouge pas »", "vert"), unsafe_allow_html=True)
+    verdict = "mieux" if e_modele < e_naif else "moins bien"
+    k3.markdown(carte_kpi("Dans la marge à 80 %", f"{dans_marge} mois sur {HORIZON}",
+                          f"sur cette période, le modèle a fait {verdict} que la méthode naïve", "orange"),
+                unsafe_allow_html=True)
+    st.write("")
+
+    contexte = s.loc[depart - pd.DateOffset(months=12):depart].rename("prix").reset_index()
+    contexte.columns = ["date", "prix"]
+    reel_c = pd.concat([contexte, test[["date", "reel"]].rename(columns={"reel": "prix"})], ignore_index=True)
+    base_prix = s.loc[depart]
+    depart_ligne = pd.DataFrame({"date": [depart], "prevu": [base_prix], "bas": [base_prix], "haut": [base_prix],
+                                 "naif": [base_prix]})
+    test_c = pd.concat([depart_ligne, test[["date", "prevu", "bas", "haut", "naif"]]], ignore_index=True)
+    test_long = pd.concat([reel_c.assign(serie_="Prix constaté"),
+                           test_c.rename(columns={"prevu": "prix"})[["date", "prix"]].iloc[1:].assign(serie_="Prévision")])
+    proche_t, selecteurs_t, regle_t = survol_temporel(
+        test_long, "date", [alt.Tooltip("date:T", title="Mois", format="%m/%Y")])
+    couleurs_t = alt.Scale(domain=["Prix constaté", "Prévision", "Méthode naïve"], range=[VERT, ORANGE, "#B9B2A6"])
+    zone_t = alt.Chart(test_c).mark_area(color=ORANGE_CLAIR, opacity=.4).encode(x="date:T", y="bas:Q", y2="haut:Q")
+    reel_l = alt.Chart(reel_c.assign(serie_="Prix constaté")).mark_line(strokeWidth=2.6, interpolate="monotone").encode(
+        x=alt.X("date:T", title=None, axis=alt.Axis(format="%m/%Y", tickCount=6)),
+        y=alt.Y("prix:Q", title=f"FCFA / {unite}", scale=alt.Scale(zero=False)),
+        color=alt.Color("serie_:N", title=None, scale=couleurs_t, legend=alt.Legend(orient="top")))
+    prev_l = alt.Chart(test_c.assign(serie_="Prévision")).mark_line(
+        strokeWidth=3, strokeDash=[6, 3], point=alt.OverlayMarkDef(size=45, filled=True)).encode(
+        x="date:T", y="prevu:Q", color=alt.Color("serie_:N", scale=couleurs_t))
+    naif_l = alt.Chart(test_c.assign(serie_="Méthode naïve")).mark_line(strokeWidth=1.8, strokeDash=[2, 3]).encode(
+        x="date:T", y="naif:Q", color=alt.Color("serie_:N", scale=couleurs_t))
+    points_t = alt.Chart(test_long).mark_circle(size=80, stroke="white", strokeWidth=2).encode(
+        x="date:T", y="prix:Q", color=alt.Color("serie_:N", scale=couleurs_t, legend=None),
+        opacity=alt.condition(proche_t, alt.value(1), alt.value(0)),
+        tooltip=[alt.Tooltip("serie_:N", title=" "), alt.Tooltip("date:T", title="Mois", format="%m/%Y"),
+                 alt.Tooltip("prix:Q", title="Prix", format=",.0f")])
+    trait = alt.Chart(pd.DataFrame({"d": [depart], "t": ["Date du test"]}))
+    repere_t = trait.mark_rule(color=GRIS, strokeDash=[3, 3]).encode(x="d:T") + trait.mark_text(
+        align="left", dx=6, dy=-6, color=GRIS, fontSize=11, y=0).encode(x="d:T", text="t:N")
+
+    gt, tt = st.columns([2.4, 1])
+    gt.altair_chart(alt.layer(zone_t, reel_l, naif_l, prev_l, repere_t, selecteurs_t, regle_t, points_t)
+                    .properties(height=380), width="stretch")
+    with tt:
+        tab_t = test[["date", "prevu", "reel", "erreur"]].copy()
+        tab_t["ecart"] = (test["prevu"] / test["reel"] - 1) * 100
+        tab_t["date"] = tab_t["date"].dt.strftime("%m/%Y")
+        tab_t = tab_t[["date", "prevu", "reel", "ecart"]]
+        tab_t.columns = ["Mois", "Prévu", "Constaté", "Écart (%)"]
+        st.dataframe(tab_t, hide_index=True, width="stretch",
+                     column_config={"Prévu": st.column_config.NumberColumn(format="%.0f"),
+                                    "Constaté": st.column_config.NumberColumn(format="%.0f"),
+                                    "Écart (%)": st.column_config.NumberColumn(format="%+.1f")})
+    st.markdown(f'<p class="note">Vert : prix constaté (estimation mensuelle de la Banque mondiale ; pour ce produit, '
+                f'{PART_RELEVES[produit]:.0f} % des mois ont un relevé direct sur un marché) · '
+                'Orange pointillé : prévision faite à la date du test · '
+                "Gris pointillé : méthode naïve · Zone orange : marge à 80 %.</p>", unsafe_allow_html=True)
+
+    with st.expander("Voir le résultat de ce test pour les 8 produits"):
+        resume = (test_tous.groupby("produit")[["erreur", "erreur_naif"]].mean()
+                  .sort_values("erreur").reset_index())
+        resume["gagnant"] = np.where(resume["erreur"] < resume["erreur_naif"], "Modèle", "Méthode naïve")
+        resume.columns = ["Produit", "Erreur du modèle (%)", "Erreur méthode naïve (%)", "Le plus précis"]
+        st.dataframe(resume, hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.1f")
+                                    for c in ["Erreur du modèle (%)", "Erreur méthode naïve (%)"]})
+
+with onglets[5]:
+    explication("Le modèle de prévision (une <b>régression Ridge</b>) prévoit les 6 prochains mois à partir de "
+               "l'évolution récente du prix, de la saison et de son écart à sa moyenne de l'année. La <b>zone orange</b> "
+               "indique où le prix a 80 % de chances de se trouver. Le <b>test sur une période passée</b> permet de vérifier "
+               "sa précision vous-même. La méthode naïve (« le prix ne bouge pas ») n'est pas utilisée pour prévoir : c'est "
+               "une référence, que le modèle doit battre pour être utile. Sur 19 périodes testées, il le fait en moyenne.")
+
+
 # ------------------------------------------------------------------
 # 7. Tous les produits
 # ------------------------------------------------------------------
@@ -644,6 +788,12 @@ with onglets[6]:
     st.altair_chart((lignes + base100).properties(height=400), width="stretch")
     st.markdown('<p class="note">Survolez une courbe (ou la légende) pour isoler un produit.</p>', unsafe_allow_html=True)
 
+with onglets[6]:
+    explication("Cette page compare les 8 produits entre eux. Comme leurs prix sont très différents (un kilo de viande "
+               "coûte bien plus qu'un kilo de manioc), on les ramène à un <b>indice 100</b> au début de la période : un "
+               "indice de 150 veut dire que le prix a augmenté de 50 %.")
+
+
 # ------------------------------------------------------------------
 # 8. Méthode
 # ------------------------------------------------------------------
@@ -654,7 +804,7 @@ with onglets[7]:
         st.markdown("""
 **Les données**
 - Prix mensuels de **8 produits** sur **17 marchés** ivoiriens, de janvier 2007 à décembre 2026.
-- Les relevés réels ne couvrent qu'environ **15 % des mois**. La Banque mondiale complète les trous avec un modèle.
+- Les relevés réels ne couvrent qu'environ **1 mois sur 5**. La Banque mondiale complète les trous avec un modèle.
 - Ces estimations reprennent les relevés réels dans **88 % des cas** et écartent les valeurs aberrantes :
   elles sont utilisées pour toutes les analyses.
 
@@ -678,11 +828,30 @@ CIV_2021_RTFP_v02_M. Washington, DC : World Bank Microdata Library.
 
 *Ce projet n'est ni produit ni approuvé par la Banque mondiale.*
 """)
+    st.markdown("#### D'où viennent les prix affichés ?")
+    st.markdown(
+        f"Tous les prix des graphiques, des prévisions et du test sur le passé sont des **estimations mensuelles de la "
+        f"Banque mondiale**. Elles ne sont pas inventées : elles s'appuient sur les **relevés faits sur les marchés**, qui "
+        f"existent pour environ **{PART_RELEVES_TOTAL:.0f} % des mois** (un peu plus d'un mois sur cinq). Pour les autres "
+        "mois, le modèle de la Banque mondiale comble le trou à partir des marchés voisins, des autres produits et des "
+        "mois proches. Quand un relevé existe, l'estimation lui est presque identique (à 0,5 % près) dans **88 % des cas**. "
+        "Le prix « constaté » du test sur le passé est donc lui aussi une estimation, la meilleure disponible.")
+    part = PART_RELEVES.sort_values(ascending=False).reset_index()
+    part.columns = ["Produit", "Mois avec un relevé réel (%)"]
+    part["Mois estimés (%)"] = 100 - part["Mois avec un relevé réel (%)"]
+    st.dataframe(part, hide_index=True, width="stretch",
+                 column_config={"Mois avec un relevé réel (%)": st.column_config.ProgressColumn(
+                                    format="%.0f %%", min_value=0, max_value=100),
+                                "Mois estimés (%)": st.column_config.NumberColumn(format="%.0f %%")})
+    st.markdown('<p class="note">Part calculée sur les 17 marchés, de 2007 à 2026. Les relevés réels sont visibles en '
+                "points dans l'onglet Marchés.</p>", unsafe_allow_html=True)
+
     st.markdown("#### Aperçu des données nettoyées")
     apercu = prix[prix["type_lieu"] != "zone FAO"][["date", "marche", "produit", "unite", "prix_estime", "prix_observe"]]
     st.dataframe(apercu.sort_values(["date", "marche"], ascending=[False, True]).head(300), hide_index=True, height=320,
                  column_config={"date": st.column_config.DateColumn("Date", format="MM/YYYY"),
+                                "marche": "Marché", "produit": "Produit", "unite": "Unité",
                                 "prix_estime": st.column_config.NumberColumn("Prix estimé", format="%.0f"),
-                                "prix_observe": st.column_config.NumberColumn("Relevé réel", format="%.0f")})
+                                "prix_observe": st.column_config.NumberColumn("Relevé réel (vide = aucun relevé)", format="%.0f")})
     st.download_button("Télécharger toutes les données nettoyées (CSV)", icon=":material/download:", data=apercu.to_csv(index=False).encode("utf-8"),
                        file_name="prix_alimentaires_ci_2007_2026.csv", mime="text/csv")

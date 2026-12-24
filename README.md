@@ -2,6 +2,8 @@
 
 Analyse de **20 ans de prix alimentaires** (2007 – 2026) sur **17 marchés ivoiriens**, et prévision des prix des **6 prochains mois** (janvier – juin 2027) avec scikit-learn.
 
+**Démo en ligne :** [prix-alimentaires-ci.streamlit.app](https://prix-alimentaires-ci.streamlit.app)
+
 **Outils :** Python · Pandas · Matplotlib · Seaborn · scikit-learn · Jupyter · Streamlit · Altair · pydeck
 
 ![Hausse des prix depuis 2007](docs/figures/hausse_prix.png)
@@ -29,7 +31,7 @@ Le projet est découpé en trois notebooks, à lire dans l'ordre :
 
 ### Points de méthode
 
-- **Prix observés ou estimés.** Les relevés réels ne couvrent qu'environ 15 % des mois. La Banque mondiale complète les trous avec un modèle. J'ai vérifié que ces estimations reprennent les relevés dans 88 % des cas et écartent les valeurs aberrantes, avant de les utiliser.
+- **Prix observés ou estimés.** Les relevés réels ne couvrent qu'environ 1 mois sur 5 (21 %). La Banque mondiale complète les trous avec un modèle. J'ai vérifié que ces estimations reprennent les relevés dans 88 % des cas et écartent les valeurs aberrantes, avant de les utiliser.
 - **Saisonnalité.** Chaque mois est comparé à la moyenne des 12 mois qui l'entourent, ce qui retire la tendance de long terme.
 - **Évaluation honnête des modèles.** Chaque méthode est testée à 19 dates passées : elle prévoit les 6 mois suivants sans les connaître, puis on compare à la réalité (*backtesting*).
 
@@ -57,6 +59,8 @@ Une application Streamlit permet d'explorer les données : évolution des prix, 
 Un onglet **Questions** répond aux questions écrites en français (« Combien coûte le riz à Bouaké ? », « Où le manioc est-il le moins cher ? », « Combien coûtera l'igname en mars 2027 ? »). La question est analysée par des règles simples (produit, marché, année, mois, type de question), puis la réponse est calculée avec Pandas : les chiffres viennent toujours des données, rien n'est inventé.
 
 ![Tableau de bord](docs/figures/tableau_de_bord.png)
+
+Version en ligne : [prix-alimentaires-ci.streamlit.app](https://prix-alimentaires-ci.streamlit.app). Pour la lancer en local :
 
 ```bash
 streamlit run app.py

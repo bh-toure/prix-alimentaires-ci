@@ -79,3 +79,27 @@ def prevision_finale(serie: pd.DataFrame, erreurs: pd.DataFrame) -> pd.DataFrame
             lignes.append({"date": date, "produit": produit, "prevision": p,
                            "bas": p * (1 - m), "haut": p * (1 + m)})
     return pd.DataFrame(lignes)
+
+
+def marges(erreurs: pd.DataFrame) -> pd.DataFrame:
+    """Marge d'incertitude à 80 % (en %) par horizon (lignes) et par produit (colonnes)."""
+    return (erreurs[erreurs["methode"] == "Modèle Ridge"]
+            .groupby(["produit", "horizon"])["erreur"].quantile(0.8)
+            .unstack(0).cummax())
+
+
+def tester_periode(serie: pd.DataFrame, depart: pd.Timestamp, erreurs: pd.DataFrame) -> pd.DataFrame:
+    """Se replace au mois `depart`, prévoit les 6 mois suivants sans les connaître, puis compare à la réalité."""
+    t = serie.index.get_loc(depart)
+    prevu = prevoir(serie, t)
+    reel = serie.iloc[t + 1:t + 1 + HORIZON]
+    marge = marges(erreurs)
+    lignes = []
+    for j, produit in enumerate(serie.columns):
+        dernier = serie.iloc[t, j]
+        for h, date in enumerate(reel.index):
+            p, r, m = prevu[h, j], reel.iloc[h, j], marge.loc[h + 1, produit] / 100
+            lignes.append({"date": date, "produit": produit, "horizon": h + 1, "prevu": p, "reel": r,
+                           "naif": dernier, "bas": p * (1 - m), "haut": p * (1 + m),
+                           "erreur": abs(p - r) / r * 100, "erreur_naif": abs(dernier - r) / r * 100})
+    return pd.DataFrame(lignes)
